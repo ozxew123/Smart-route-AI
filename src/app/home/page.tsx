@@ -10,7 +10,6 @@ import {
   Search,
   Bike,
   Car,
-  CloudSun,
   ShieldCheck,
   AlertTriangle,
   RotateCw,
@@ -21,9 +20,7 @@ import {
   MessageSquare,
   Navigation,
   CheckCircle,
-  XCircle,
-  HelpCircle,
-  Sparkles
+  Umbrella
 } from "lucide-react";
 import UserNavDropdown from "@/components/UserNavDropdown";
 import FavoriteLocations from "@/components/FavoriteLocations";
@@ -32,9 +29,13 @@ import FavoriteLocations from "@/components/FavoriteLocations";
 const MapComponent = dynamic(() => import("@/components/MapComponent"), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-full min-h-[400px] sm:min-h-[520px] flex items-center justify-center bg-slate-100 rounded-3xl text-slate-400 font-medium text-sm">
-      <RotateCw className="w-5 h-5 animate-spin mr-2" />
-      Memuat Peta Navigasi Leaflet...
+    <div
+      role="status"
+      aria-busy="true"
+      className="w-full h-full min-h-[320px] sm:min-h-[460px] lg:min-h-[540px] flex items-center justify-center bg-slate-100 rounded-xl text-slate-500 font-medium text-xs"
+    >
+      <RotateCw className="w-4 h-4 animate-spin mr-2 text-sky-600" />
+      <span>Memuat kanvas peta navigasi...</span>
     </div>
   ),
 });
@@ -87,21 +88,18 @@ function HomeContent() {
             throw new Error(data.error || "Gagal mendeteksi nama lokasi.");
           }
 
-          // Format teks cerdas: cegah duplikasi 'Dari ... Dari ...'
           setQuery((prev: string) => {
             const trimmed = prev.trim();
             if (!trimmed) {
               return `Dari ${data.locationName} ke `;
             }
 
-            // Jika sebelumnya sudah ada 'ke [tujuan]'
             const keMatch = trimmed.match(/(?:ke\s+)(.+)$/i);
             if (keMatch && keMatch[1]) {
               const dest = keMatch[1].trim();
               return `Dari ${data.locationName} ke ${dest}`;
             }
 
-            // Jika user sebelumnya hanya mengetik tujuan
             const cleanOrigin = trimmed.replace(/^dari\s+/i, "").trim();
             if (cleanOrigin) {
               return `Dari ${data.locationName} ke ${cleanOrigin}`;
@@ -110,7 +108,6 @@ function HomeContent() {
             return `Dari ${data.locationName} ke `;
           });
 
-          // Tandai bahwa lokasi GPS sudah terpasang (cukup sekali klik)
           setHasDetectedLocation(true);
         } catch (err) {
           setLocationError(
@@ -248,12 +245,40 @@ function HomeContent() {
 
   // Voice Recognition via Web Speech API (FR-01)
   const toggleVoice = () => {
-    const SpeechRecognition =
-      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
-      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).webkitSpeechRecognition;
+    interface SpeechRecognitionResultEvent {
+      results: {
+        [index: number]: {
+          [index: number]: {
+            transcript: string;
+          };
+        };
+      };
+    }
+
+    interface SpeechRecognitionInstance {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      onstart: (() => void) | null;
+      onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+    }
+
+    type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const SpeechRecognition = win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Browser Anda tidak mendukung Web Speech API. Gunakan Google Chrome atau Edge.");
+      setAlertMessage({
+        type: "warning",
+        text: "Browser Anda tidak mendukung Web Speech API. Gunakan Google Chrome atau Microsoft Edge.",
+      });
       return;
     }
 
@@ -269,7 +294,7 @@ function HomeContent() {
       recognition.interimResults = false;
 
       recognition.onstart = () => setIsRecording(true);
-      recognition.onresult = (event: any) => {
+      recognition.onresult = (event: SpeechRecognitionResultEvent) => {
         const transcript = event.results[0][0].transcript;
         setQuery(transcript);
         setIsRecording(false);
@@ -310,13 +335,13 @@ function HomeContent() {
           missingDest: !extracted.destination,
           extracted
         });
-        setResultData(null); // Jangan buat rute palsu (NFR & AC 3)
+        setResultData(null);
         return;
       }
 
-      // NFR & AC 3: Penanganan Kegagalan Layanan Eksternal (Nominatim/OSRM)
+      // NFR & AC 3: Penanganan Kegagalan Layanan Eksternal
       if (!data.success) {
-        setResultData(null); // Jangan buat rute palsu!
+        setResultData(null);
         setAlertMessage({
           type: "warning",
           text: data.message || "Gagal memproses rute perjalanan. Layanan geocoding atau routing tidak menemukan lokasi.",
@@ -324,7 +349,6 @@ function HomeContent() {
         return;
       }
 
-      // Validasi berhasil (AC 1)
       setResultData(data);
     } catch (err) {
       console.error("API error:", err);
@@ -343,7 +367,6 @@ function HomeContent() {
     handleExecuteRoute(query, vehicle);
   };
 
-  // Submit klarifikasi tambahan dari pengguna (FR-06 & AC 2)
   const handleClarificationSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!clarification || !clarificationInput.trim()) return;
@@ -363,15 +386,6 @@ function HomeContent() {
     handleExecuteRoute(synthesizedQuery, vehicle);
   };
 
-  // Preset prompts
-  const applyPreset = (presetText: string, presetVehicle: "motor" | "mobil" = "motor") => {
-    setHasDetectedLocation(false);
-    setQuery(presetText);
-    setVehicle(presetVehicle);
-    handleExecuteRoute(presetText, presetVehicle);
-  };
-
-  // Deteksi ikon cuaca relevan untuk Kartu AI Advisor (FR-05)
   const weatherIconCode =
     resultData?.risk?.primary_weather_icon ||
     resultData?.weather?.midpoint?.icon ||
@@ -381,28 +395,33 @@ function HomeContent() {
   const riskLevelText = resultData?.risk?.risk_level || resultData?.risk?.level || "Rendah";
 
   return (
-    <div className="min-h-[100dvh] bg-[#F8FAFC] flex flex-col font-sans">
-
-      {/* Top Navbar with Safe Area Support */}
+    <div className="min-h-[100dvh] bg-slate-50 text-slate-900 flex flex-col font-sans">
+      {/* Top Navbar */}
       <header className="sticky top-0 z-[100] bg-white border-b border-slate-200 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 font-extrabold text-base sm:text-lg text-slate-900 tracking-tight flex-shrink-0">
-            <div className="relative w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-sky-50 p-1 border border-sky-100 overflow-hidden shadow-sm flex items-center justify-center">
-              <Image src="/images/logo.png" alt="SmartRoute Logo" width={28} height={28} className="object-contain" />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2.5 font-bold text-base text-slate-900 tracking-tight flex-shrink-0">
+            <div className="relative w-8 h-8 rounded-lg bg-slate-100 p-1 border border-slate-200 overflow-hidden flex items-center justify-center">
+              <Image src="/images/logo.png" alt="Logo SmartRoute" width={28} height={28} className="object-contain" />
             </div>
             <span>SmartRoute AI</span>
-
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-5">
-            <nav className="flex items-center gap-2.5 sm:gap-5 text-xs sm:text-sm font-semibold">
-              <Link href="/home" className="text-sky-600 border-b-2 border-sky-600 pb-1 flex items-center gap-1 sm:gap-1.5">
-                <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span className="hidden sm:inline">Rencana Rute</span>
+          <div className="flex items-center gap-3 sm:gap-6">
+            <nav aria-label="Menu Aplikasi" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm font-semibold">
+              <Link
+                href="/home"
+                aria-current="page"
+                className="px-3 py-1.5 rounded-lg bg-sky-50 text-sky-700 border border-sky-200/80 flex items-center gap-1.5"
+              >
+                <Compass className="w-4 h-4" />
+                <span className="hidden sm:inline">Perencana Rute</span>
                 <span className="sm:hidden">Rute</span>
               </Link>
-              <Link href="/history" className="text-slate-600 hover:text-sky-600 transition-colors flex items-center gap-1 sm:gap-1.5">
-                <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Link
+                href="/history"
+                className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors flex items-center gap-1.5"
+              >
+                <Clock className="w-4 h-4" />
                 <span>Riwayat</span>
               </Link>
             </nav>
@@ -412,45 +431,61 @@ function HomeContent() {
       </header>
 
       {/* Main Workspace */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* ========================================================
-               KOLOM KIRI: INPUT PINTAR, ASISTEN AI, KLARIFIKASI, RUTE
+               KOLOM KIRI: INPUT PINTAR, FAVORIT, KLARIFIKASI, KEPUTUSAN AI
                ======================================================== */}
-          <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-5">
-
-            {/* ⭐ LOKASI FAVORIT — Chip shortcut ke form input */}
-            <FavoriteLocations
-              onSelect={(address) => setQuery((prev) => {
-                const trimmed = prev.trim();
-                if (!trimmed) return `Dari ${address} ke `;
-                // Jika query sudah ada, tambahkan sebagai tujuan
-                if (trimmed.toLowerCase().startsWith("dari ") && !trimmed.toLowerCase().includes(" ke ")) {
-                  return `${trimmed} ke ${address}`;
-                }
-                return `Dari ${address} ke `;
-              })}
-            />
-
+          <div className="lg:col-span-5 flex flex-col gap-4">
             {/* FR-01: Panel Input Pintar (Teks & Suara) */}
-            <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-sm">
-              <div className="mb-1">
-                <h5 className="font-extrabold text-slate-900 text-base sm:text-lg flex items-center gap-2">
-                  <Compass className="w-5 h-5 text-sky-600" />
-                  <span>Rencanakan perjalanan</span>
-                </h5>
-
+            <section aria-labelledby="planner-heading" className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+              <div className="flex items-center justify-between mb-1">
+                <h1 id="planner-heading" className="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-sky-600" />
+                  <span>Perencana Rute & Cuaca</span>
+                </h1>
+                <span className="text-[11px] font-mono font-medium text-slate-400">NLP + GPS</span>
               </div>
-              <p className="text-xs text-slate-500 mb-3 sm:mb-4 leading-relaxed">
-                Masukkan lokasi awal dan tujuan. Contoh: Margonda ke Kampus F4.
+              <p className="text-xs text-slate-500 mb-4">
+                Ketik atau ucapkan titik awal, tujuan, dan jam tiba yang diinginkan.
               </p>
 
-              <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <div>
-                  <label htmlFor="route-query" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Lokasi awal dan tujuan
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label htmlFor="route-query" className="text-xs font-semibold text-slate-700">
+                      Instruksi Perjalanan
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleDetectLocation}
+                      disabled={isLocating || hasDetectedLocation}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md border transition ${
+                        hasDetectedLocation
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default"
+                          : isLocating
+                          ? "bg-slate-100 text-slate-500 border-slate-200 cursor-wait"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {isLocating ? (
+                        <>
+                          <RotateCw className="w-3 h-3 animate-spin text-sky-600" />
+                          <span>Mendeteksi GPS...</span>
+                        </>
+                      ) : hasDetectedLocation ? (
+                        <>
+                          <CheckCircle className="w-3 h-3 text-emerald-600" />
+                          <span>GPS Terpasang</span>
+                        </>
+                      ) : (
+                        <>
+                          <MapPin className="w-3 h-3 text-sky-600" />
+                          <span>Gunakan Lokasi Saya</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
                   <div className="relative">
                     <textarea
@@ -463,87 +498,55 @@ function HomeContent() {
                           setHasDetectedLocation(false);
                         }
                       }}
-                      placeholder="Contoh: Margonda, Depok ke Kampus F4"
+                      placeholder="Contoh: Dari Margonda Depok ke Kampus F4 sampai jam 08:00"
                       required
-                      className="w-full text-base sm:text-sm font-medium bg-slate-50/80 border border-slate-200 rounded-2xl p-3.5 pr-12 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none transition-all resize-none"
+                      className="w-full text-base sm:text-sm font-medium bg-white border border-slate-200 rounded-lg p-3 pr-11 focus:border-sky-600 focus:ring-2 focus:ring-sky-500/20 outline-none transition resize-none placeholder:text-slate-400"
                     />
                     <button
                       type="button"
                       onClick={toggleVoice}
-                      title="Isi dengan suara"
-                      className={`absolute right-3 top-3 p-2 rounded-xl border transition-all ${
+                      aria-label={isRecording ? "Hentikan perekaman suara" : "Input rute dengan suara"}
+                      aria-pressed={isRecording}
+                      title="Input dengan suara"
+                      className={`absolute right-2.5 top-2.5 p-2 rounded-md border transition ${
                         isRecording
-                          ? "bg-rose-500 text-white border-rose-600 animate-pulse shadow-md"
-                          : "bg-white text-slate-500 border-slate-200 hover:text-sky-600 hover:bg-sky-50"
+                          ? "bg-rose-600 text-white border-rose-600 animate-pulse"
+                          : "bg-slate-50 text-slate-600 border-slate-200 hover:text-sky-600 hover:bg-sky-50"
                       }`}
                     >
                       <Mic className="w-4 h-4" />
                     </button>
                   </div>
 
-                  <div className="mt-2">
-                    <button
-                      type="button"
-                      onClick={handleDetectLocation}
-                      disabled={isLocating || hasDetectedLocation}
-                      title={
-                        hasDetectedLocation
-                          ? "Lokasi Anda sudah berhasil dimasukkan"
-                          : "Gunakan lokasi GPS saya saat ini sebagai titik awal"
-                      }
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border transition-all ${
-                        hasDetectedLocation
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-300 cursor-not-allowed opacity-90 shadow-none"
-                          : isLocating
-                          ? "bg-slate-100 text-slate-400 border-slate-200 cursor-wait"
-                          : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100 active:scale-95 shadow-xs"
-                      }`}
-                    >
-                      {isLocating ? (
-                        <>
-                          <RotateCw className="w-3.5 h-3.5 animate-spin text-sky-600" />
-                          <span>Mendeteksi...</span>
-                        </>
-                      ) : hasDetectedLocation ? (
-                        <>
-                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Lokasi Terpasang</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>📍</span>
-                          <span>Lokasi Saya</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-
                   {locationError && (
-                    <div className="mt-2 p-2.5 rounded-xl text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200 flex items-start gap-2 animate-fadeIn">
+                    <div role="alert" className="mt-2 p-2.5 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200 flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
                       <span>{locationError}</span>
                     </div>
                   )}
 
                   {isRecording && (
-                    <span className="text-[11px] text-rose-600 font-semibold mt-1.5 inline-flex items-center gap-1.5 animate-fadeIn">
-                      <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                      Mendengarkan...
-                    </span>
+                    <div role="status" className="text-xs text-rose-600 font-semibold mt-1.5 inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping" />
+                      <span>Mendengarkan suara Anda...</span>
+                    </div>
                   )}
                 </div>
 
-                {/* Moda Kendaraan (Focus: Pengendara Sepeda Motor) */}
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1.5">Kendaraan</label>
-                  <div className="grid grid-cols-2 gap-2.5">
+                {/* Moda Kendaraan */}
+                <fieldset>
+                  <legend className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    Moda Kendaraan
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
+                      aria-pressed={vehicle === "motor"}
                       onClick={() => setVehicle("motor")}
-                      className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-semibold border transition ${
                         vehicle === "motor"
-                          ? "bg-sky-50 text-sky-700 border-sky-300 shadow-sm"
-                          : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                          ? "bg-sky-50 text-sky-800 border-sky-600 ring-1 ring-sky-600/20"
+                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                       }`}
                     >
                       <Bike className="w-4 h-4" />
@@ -552,84 +555,94 @@ function HomeContent() {
 
                     <button
                       type="button"
+                      aria-pressed={vehicle === "mobil"}
                       onClick={() => setVehicle("mobil")}
-                      className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-semibold border transition ${
                         vehicle === "mobil"
-                          ? "bg-amber-50 text-amber-700 border-amber-300 shadow-sm"
-                          : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                          ? "bg-sky-50 text-sky-800 border-sky-600 ring-1 ring-sky-600/20"
+                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                       }`}
                     >
                       <Car className="w-4 h-4" />
                       <span>Mobil Pribadi</span>
                     </button>
                   </div>
-                </div>
+                </fieldset>
 
                 {/* Submit Button */}
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold py-3 px-4 rounded-xl shadow-md shadow-sky-600/20 transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2 text-xs sm:text-sm disabled:opacity-60"
+                  className="w-full bg-sky-600 hover:bg-sky-700 text-white font-semibold py-2.5 px-4 rounded-lg shadow-sm transition flex items-center justify-center gap-2 text-sm disabled:opacity-60"
                 >
                   {isLoading ? (
                     <>
                       <RotateCw className="w-4 h-4 animate-spin" />
-                      <span>Mencari rute...</span>
+                      <span>Menganalisis Rute & Cuaca...</span>
                     </>
                   ) : (
                     <>
                       <Search className="w-4 h-4" />
-                      <span>Cari rute</span>
+                      <span>Analisis Rute Sekarang</span>
                     </>
                   )}
                 </button>
               </form>
 
-              {/* Status Alert Error (NFR & AC 3) */}
-              {locationError && (
-                <p className="mt-2 text-xs text-red-600">{locationError}</p>
-              )}
+              {/* Status Alert Error */}
               {alertMessage && (
                 <div
-                  className={`mt-4 p-3 rounded-xl text-xs font-medium border flex items-start gap-2.5 ${
+                  role="alert"
+                  className={`mt-4 p-3 rounded-lg text-xs font-medium border flex items-start gap-2.5 ${
                     alertMessage.type === "danger"
                       ? "bg-rose-50 text-rose-800 border-rose-200"
-                      : "bg-amber-50 text-amber-800 border-amber-200"
+                      : "bg-amber-50 text-amber-900 border-amber-200"
                   }`}
                 >
                   <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                   <span>{alertMessage.text}</span>
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* ========================================================
-                 FR-06: MODUL KLARIFIKASI ASISTEN (AC 2)
-                 Jika input ambigu / belum lengkap, asisten meminta lokasi asal/tujuan
-                 ======================================================== */}
+            {/* Lokasi Favorit */}
+            <FavoriteLocations
+              onSelect={(address) =>
+                setQuery((prev) => {
+                  const trimmed = prev.trim();
+                  if (!trimmed) return `Dari ${address} ke `;
+                  if (trimmed.toLowerCase().startsWith("dari ") && !trimmed.toLowerCase().includes(" ke ")) {
+                    return `${trimmed} ke ${address}`;
+                  }
+                  return `Dari ${address} ke `;
+                })
+              }
+            />
+
+            {/* FR-06: MODUL KLARIFIKASI ASISTEN */}
             {clarification && (
-              <div className="bg-sky-50 border-1.5 border-sky-200 rounded-3xl p-5 shadow-sm animate-fadeIn">
-                <div className="flex items-center gap-2.5 mb-2 text-sky-800">
-                  <div className="w-8 h-8 rounded-full bg-sky-600 text-white flex items-center justify-center flex-shrink-0">
-                    <MessageSquare className="w-4 h-4" />
+              <section
+                aria-labelledby="clarification-heading"
+                className="bg-sky-50/80 border border-sky-200 rounded-xl p-4 shadow-sm animate-fadeIn"
+              >
+                <div className="flex items-center gap-2.5 mb-2">
+                  <div className="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center flex-shrink-0">
+                    <MessageSquare className="w-3.5 h-3.5" />
                   </div>
-                  <div>
-                    <h6 className="font-extrabold text-sm text-slate-900 mb-0">Lengkapi lokasi perjalanan</h6>
-
-                  </div>
+                  <h2 id="clarification-heading" className="font-bold text-sm text-slate-900">
+                    Lengkapi Lokasi Perjalanan
+                  </h2>
                 </div>
 
                 <p className="text-xs text-slate-700 mb-3 leading-relaxed">
                   {clarification.missingOrigin && clarification.extracted.destination ? (
                     <>
-                      Saya menangkap tujuan perjalanan Anda ke{" "}
-                      <strong className="text-slate-900">"{clarification.extracted.destination}"</strong>, namun{" "}
-                      <strong className="text-rose-600">titik awal keberangkatan</strong> belum Anda sebutkan. Mohon lengkapi lokasi asal Anda:
+                      Tujuan ke <strong className="text-slate-900">&ldquo;{clarification.extracted.destination}&rdquo;</strong> terdeteksi, namun{" "}
+                      <strong className="text-rose-700">titik awal keberangkatan</strong> belum disebutkan:
                     </>
                   ) : clarification.missingDest && clarification.extracted.origin ? (
                     <>
-                      Saya mendeteksi titik awal dari{" "}
-                      <strong className="text-slate-900">"{clarification.extracted.origin}"</strong>, namun lokasi tujuan belum Anda sebutkan. Mau pergi ke mana?
+                      Titik awal dari <strong className="text-slate-900">&ldquo;{clarification.extracted.origin}&rdquo;</strong> terdeteksi, namun lokasi tujuan belum disebutkan:
                     </>
                   ) : (
                     clarification.message
@@ -638,254 +651,243 @@ function HomeContent() {
 
                 <form onSubmit={handleClarificationSubmit} className="space-y-2.5">
                   <div className="relative">
+                    <label htmlFor="clarification-input" className="sr-only">
+                      Lokasi tambahan
+                    </label>
                     <input
+                      id="clarification-input"
                       type="text"
                       required
                       value={clarificationInput}
                       onChange={(e) => setClarificationInput(e.target.value)}
                       placeholder={
                         clarification.missingOrigin
-                          ? "Ketik lokasi awal Anda (cth: Margonda, Depok / Stasiun UI)"
-                          : "Ketik lokasi tujuan (cth: Tebet Eco Park, Jakarta)"
+                          ? "Ketik lokasi awal (cth: Margonda, Depok)"
+                          : "Ketik lokasi tujuan (cth: Tebet Eco Park)"
                       }
-                      className="w-full text-base sm:text-xs font-semibold pl-3.5 pr-20 py-2.5 rounded-xl border border-sky-300 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                      className="w-full text-base sm:text-xs font-medium pl-3 pr-16 py-2 rounded-lg border border-sky-300 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                     />
                     <button
                       type="button"
-                      onClick={() => setClarificationInput("Margonda, Depok (GPS)")}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-700 text-[10px] font-bold transition flex items-center gap-1"
+                      onClick={() => setClarificationInput("Margonda, Depok")}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded bg-sky-100 hover:bg-sky-200 text-sky-800 text-[10px] font-semibold transition inline-flex items-center gap-1"
                     >
-                      <Navigation className="w-3 h-3" />
-                      <span>GPS</span>
+                      <Navigation className="w-2.5 h-2.5" />
+                      <span>Depok</span>
                     </button>
                   </div>
 
                   <div className="flex gap-2">
                     <button
                       type="submit"
-                      className="flex-1 py-2 px-3 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-1.5"
+                      className="flex-1 py-2 px-3 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs rounded-lg transition inline-flex items-center justify-center gap-1.5"
                     >
                       <ArrowRight className="w-3.5 h-3.5" />
-                      <span>Lanjutkan Analisis Rute</span>
+                      <span>Lanjutkan Analisis</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setClarification(null)}
-                      className="py-2 px-3 bg-white border border-slate-200 text-slate-600 font-semibold text-xs rounded-xl hover:bg-slate-50 transition"
+                      className="py-2 px-3 bg-white border border-slate-200 text-slate-700 font-medium text-xs rounded-lg hover:bg-slate-50 transition"
                     >
                       Batal
                     </button>
                   </div>
                 </form>
+              </section>
+            )}
+
+            {/* Loading Skeleton for Route Results */}
+            {isLoading && (
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="Memproses analisis rute dan cuaca"
+                className="bg-white border border-slate-200 rounded-xl p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="h-4 w-36 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-20 bg-slate-100 animate-pulse rounded-md" />
+                </div>
+                <div className="h-14 bg-slate-100 animate-pulse rounded-lg" />
+                <div className="h-16 bg-slate-100 animate-pulse rounded-lg" />
               </div>
             )}
 
-            {/* ========================================================
-                 FR-05: KARTU AI ADVISOR (SARAN KESELAMATAN + IKON CUACA)
-                 ======================================================== */}
-            {resultData && resultData.advice && (
-              <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-sm animate-fadeIn">
+            {/* FR-05: KARTU AI ADVISOR (SARAN KESELAMATAN) */}
+            {!isLoading && resultData && resultData.advice && (
+              <section aria-labelledby="safety-advice-heading" className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm animate-fadeIn">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center font-bold">
-                      <ShieldCheck className="w-5 h-5" />
+                    <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center">
+                      <ShieldCheck className="w-4 h-4" />
                     </div>
-                    <div>
-                      <h6 className="font-extrabold text-slate-900 text-sm mb-0">Saran keselamatan</h6>
-                      <span className="text-[10px] text-slate-400"></span>
-                    </div>
+                    <h2 id="safety-advice-heading" className="font-bold text-slate-900 text-sm">
+                      Rekomendasi Keselamatan
+                    </h2>
                   </div>
 
                   <span
-                    className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider ${
+                    className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md border uppercase tracking-wider ${
                       riskLevelText.toLowerCase().includes("tinggi")
-                        ? "bg-rose-100 text-rose-700 border border-rose-200"
+                        ? "bg-rose-50 text-rose-800 border-rose-200"
                         : riskLevelText.toLowerCase().includes("sedang")
-                        ? "bg-amber-100 text-amber-700 border border-amber-200"
-                        : "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                        ? "bg-amber-50 text-amber-800 border-amber-200"
+                        : "bg-emerald-50 text-emerald-800 border-emerald-200"
                     }`}
                   >
-                    Risiko: {riskLevelText}
+                    Risiko {riskLevelText}
                   </span>
                 </div>
 
-                {/* Ikon Cuaca yang Relevan (FR-05) */}
-                <div className="p-3 bg-slate-50 rounded-2xl mb-3 border border-slate-200/80 flex items-center gap-3">
+                {/* Weather Status Strip */}
+                <div className="p-3 bg-slate-50 rounded-lg mb-3 border border-slate-200 flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={weatherIconUrl}
-                    alt="Ikon Cuaca"
-                    className="w-12 h-12 flex-shrink-0 object-contain drop-shadow"
+                    alt="Ikon Kondisi Cuaca"
+                    className="w-10 h-10 flex-shrink-0 object-contain"
                   />
                   <div>
-                    <div className="text-xs font-bold text-slate-800">
+                    <div className="text-xs font-bold text-slate-900">
                       {resultData.risk?.rain_detected
-                        ? "⚠️ Ada kemungkinan hujan di rute"
-                        : "☀️ Cuaca cukup cerah"}
+                        ? "Potensi Hujan Terdeteksi di Jalur"
+                        : "Cuaca Kondusif di Sepanjang Jalur"}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-600 mt-0.5">
                       {resultData.risk?.rain_locations && resultData.risk.rain_locations.length > 0
-                        ? `Area Hujan: ${resultData.risk.rain_locations.join(", ")}`
-                        : "Tidak ada badai ekstrem terdeteksi"}
+                        ? `Titik Hujan: ${resultData.risk.rain_locations.join(", ")}`
+                        : "Tidak ada curah hujan ekstrem pada 3 titik pantau"}
                     </div>
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-700 leading-relaxed bg-sky-50/50 p-3.5 rounded-2xl border border-sky-100">
+                <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/70 p-3 rounded-lg border border-slate-200/80">
                   {resultData.advice}
                 </p>
-              </div>
+              </section>
             )}
 
-            {/* ========================================================
-                 FITUR 1: 🧥 JAS HUJAN PITSTOP PREDICTOR
-                 ======================================================== */}
-            {resultData?.pitstop?.needed && (
-              <div className="bg-gradient-to-br from-violet-50 to-purple-50/60 border border-violet-200 rounded-3xl p-5 sm:p-6 shadow-sm animate-fadeIn">
+            {/* FITUR 1: JAS HUJAN PITSTOP PREDICTOR */}
+            {!isLoading && resultData?.pitstop?.needed && (
+              <section aria-labelledby="pitstop-heading" className="bg-white border border-sky-200 border-l-4 border-l-sky-600 rounded-xl p-5 shadow-sm animate-fadeIn">
                 <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-2xl bg-violet-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
-                      🧥
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center">
+                      <Umbrella className="w-4 h-4" />
                     </div>
                     <div>
-                      <h6 className="font-extrabold text-slate-900 text-sm mb-0">
-                        Saran tempat berteduh
-                      </h6>
-                      <span className="text-[10px] text-violet-700 font-semibold">
-                        Lokasi singgah sebelum hujan
-                      </span>
+                      <h2 id="pitstop-heading" className="font-bold text-slate-900 text-sm">
+                        Titik Singgah Jas Hujan
+                      </h2>
                     </div>
                   </div>
-                  <span className="text-[10px] font-bold bg-violet-100 text-violet-800 border border-violet-300 px-2.5 py-1 rounded-full uppercase">
-                    Saran cuaca
+                  <span className="text-[11px] font-mono font-semibold bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-md">
+                    -{resultData.pitstop.distance_before_km} km
                   </span>
                 </div>
 
-                <div className="bg-white/90 rounded-2xl p-3.5 border border-violet-100 mb-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500">Tempat singgah:</span>
-                    <strong className="text-violet-950 text-right">{resultData.pitstop.shelter_name}</strong>
+                <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 mb-3 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Lokasi Rekomendasi:</span>
+                    <strong className="text-slate-900 text-right">{resultData.pitstop.shelter_name}</strong>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500">Jarak sebelum hujan:</span>
-                    <span className="font-bold text-violet-700">± {resultData.pitstop.distance_before_km} km</span>
-                  </div>
-                  <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-100 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-violet-600 flex-shrink-0" />
-                    <span>Pin bertanda <strong>🧥 ungu</strong> telah ditandai pada peta navigasi.</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Jarak Sebelum Hujan:</span>
+                    <span className="font-mono font-semibold text-sky-700">± {resultData.pitstop.distance_before_km} km</span>
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-700 leading-relaxed bg-violet-100/60 p-3 rounded-xl border border-violet-200/60">
+                <p className="text-xs text-slate-700 leading-relaxed">
                   {resultData.pitstop.advice}
                 </p>
-              </div>
+              </section>
             )}
 
-            {/* ========================================================
-                 FITUR 2: 🛵 ZERO-TILANG & JALUR AMAN MOTOR / GANJIL-GENAP
-                 ======================================================== */}
-            {resultData?.zero_tilang && (
-              <div
-                className={`border rounded-3xl p-5 sm:p-6 shadow-sm animate-fadeIn ${
+            {/* FITUR 2: ZERO-TILANG & GANJIL-GENAP */}
+            {!isLoading && resultData?.zero_tilang && (
+              <section
+                aria-labelledby="tilang-heading"
+                className={`bg-white border rounded-xl p-5 shadow-sm animate-fadeIn border-l-4 ${
                   resultData.zero_tilang.status === "waspada"
-                    ? "bg-amber-50/80 border-amber-200"
-                    : "bg-emerald-50/70 border-emerald-200"
+                    ? "border-amber-200 border-l-amber-500"
+                    : "border-emerald-200 border-l-emerald-600"
                 }`}
               >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`w-9 h-9 rounded-2xl flex items-center justify-center font-bold text-white shadow-sm ${
-                        resultData.zero_tilang.status === "waspada" ? "bg-amber-500" : "bg-emerald-600"
+                <div className="flex items-center justify-between mb-2.5">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck
+                      className={`w-4 h-4 ${
+                        resultData.zero_tilang.status === "waspada" ? "text-amber-600" : "text-emerald-600"
                       }`}
-                    >
-                      <ShieldCheck className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h6 className="font-extrabold text-slate-900 text-sm mb-0">
-                        Info aturan jalan
-                      </h6>
-                      <span
-                        className={`text-[10px] font-semibold ${
-                          resultData.zero_tilang.status === "waspada" ? "text-amber-700" : "text-emerald-700"
-                        }`}
-                      >
-                        {resultData.zero_tilang.rule_type === "motor_guard"
-                          ? "Rute menghindari jalan yang tidak boleh dilalui motor."
-                          : "Periksa aturan ganjil-genap untuk mobil di Jakarta."}
-                      </span>
-                    </div>
+                    />
+                    <h2 id="tilang-heading" className="font-bold text-slate-900 text-sm">
+                      Status Aturan Jalan
+                    </h2>
                   </div>
 
                   <span
-                    className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider ${
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border uppercase ${
                       resultData.zero_tilang.status === "waspada"
-                        ? "bg-amber-100 text-amber-800 border border-amber-300"
-                        : "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                        ? "bg-amber-50 text-amber-800 border-amber-200"
+                        : "bg-emerald-50 text-emerald-800 border-emerald-200"
                     }`}
                   >
-                    {resultData.zero_tilang.status.toUpperCase()}
+                    {resultData.zero_tilang.status}
                   </span>
                 </div>
 
-                <div className="text-xs font-bold text-slate-900 mb-1.5">
+                <div className="text-xs font-bold text-slate-900 mb-1">
                   {resultData.zero_tilang.title}
                 </div>
-                <p className="text-xs text-slate-700 leading-relaxed mb-3">
+                <p className="text-xs text-slate-600 leading-relaxed mb-3">
                   {resultData.zero_tilang.message}
                 </p>
 
                 {resultData.zero_tilang.safe_alternative_note && (
-                  <div className="bg-white/90 rounded-2xl p-3 border border-slate-200 text-xs text-slate-800 flex items-start gap-2">
+                  <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 text-xs text-slate-700 flex items-start gap-2">
                     <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-bold text-slate-900">Rekomendasi Jalur Aman: </span>
+                      <strong className="text-slate-900">Jalur Alternatif: </strong>
                       <span>{resultData.zero_tilang.safe_alternative_note}</span>
                     </div>
                   </div>
                 )}
-              </div>
+              </section>
             )}
 
-            {/* ========================================================
-                 FR-03: INFORMASI DETAIL RUTE (TOMTOM ROUTING & LIVE TRAFFIC)
-                 Asal, Tujuan, Kendaraan, Jarak, ETA, dan Evaluasi Waktu Tiba
-                 ======================================================== */}
-            {resultData && resultData.route && (
-              <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-sm animate-fadeIn">
+            {/* FR-03: INFORMASI DETAIL RUTE */}
+            {!isLoading && resultData && resultData.route && (
+              <section aria-labelledby="route-summary-heading" className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm animate-fadeIn">
                 <div className="flex items-center justify-between mb-3">
-                  <h6 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                  <h2 id="route-summary-heading" className="font-bold text-slate-900 text-sm flex items-center gap-2">
                     <Compass className="w-4 h-4 text-sky-600" />
-                    <span>Ringkasan perjalanan</span>
-                  </h6>
-                  <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border uppercase tracking-wider ${
-                    resultData.route.routing_engine === "tomtom"
-                      ? "bg-sky-50 text-sky-700 border-sky-200"
-                      : "bg-slate-100 text-slate-600 border-slate-200"
-                  }`}>
-                    {resultData.route.routing_engine === "tomtom" ? "TomTom Live Traffic" : "OSRM Fallback"}
+                    <span>Ringkasan Perjalanan</span>
+                  </h2>
+                  <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                    {resultData.route.routing_engine === "tomtom" ? "TomTom Traffic" : "OSRM Engine"}
                   </span>
                 </div>
 
-                {/* Target Arrival Time & Evaluasi Ketepatan Waktu */}
+                {/* Target Arrival Time Evaluation */}
                 {resultData.route.target_arrival_time && (
                   <div
-                    className={`p-3.5 rounded-2xl mb-3.5 border transition-all ${
+                    className={`p-3 rounded-lg mb-3.5 border ${
                       resultData.route.arrival_status === "berisiko_terlambat"
-                        ? "bg-rose-50/90 border-rose-200 text-rose-950"
-                        : "bg-emerald-50/90 border-emerald-200 text-emerald-950"
+                        ? "bg-rose-50 border-rose-200 text-rose-950"
+                        : "bg-emerald-50 border-emerald-200 text-emerald-950"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="text-xs font-bold flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-current" />
+                        <Clock className="w-3.5 h-3.5" />
                         <span>Target Tiba: {resultData.route.target_arrival_time}</span>
                       </span>
                       <span
-                        className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider border ${
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
                           resultData.route.arrival_status === "berisiko_terlambat"
-                            ? "bg-rose-200/80 text-rose-800 border-rose-300"
-                            : "bg-emerald-200/80 text-emerald-800 border-emerald-300"
+                            ? "bg-rose-100 text-rose-800 border-rose-300"
+                            : "bg-emerald-100 text-emerald-800 border-emerald-300"
                         }`}
                       >
                         {resultData.route.arrival_status === "berisiko_terlambat" ? "Berisiko Terlambat" : "Tepat Waktu"}
@@ -893,181 +895,181 @@ function HomeContent() {
                     </div>
 
                     {resultData.route.arrival_status === "berisiko_terlambat" ? (
-                      <div className="text-[11px] leading-relaxed text-rose-800">
-                        Perkiraan tiba <strong className="text-rose-950">{resultData.route.eta}</strong> (terlambat ±{resultData.route.delay_risk_min || 0} menit).{" "}
+                      <p className="text-xs leading-relaxed text-rose-800">
+                        Estimasi tiba <strong className="font-mono">{resultData.route.eta}</strong> (terlambat ±{resultData.route.delay_risk_min || 0} mnt).{" "}
                         {resultData.route.latest_departure_time && (
                           <span>
-                            Saran jam berangkat paling lambat pukul <strong className="underline text-rose-950">{resultData.route.latest_departure_time}</strong>.
+                            Berangkat paling lambat pukul <strong className="font-mono underline">{resultData.route.latest_departure_time}</strong>.
                           </span>
                         )}
-                      </div>
+                      </p>
                     ) : (
-                      <div className="text-[11px] leading-relaxed text-emerald-800">
-                        Perjalanan diprediksi tiba pukul <strong className="text-emerald-950">{resultData.route.eta}</strong>, tepat waktu sebelum target Anda.
-                      </div>
+                      <p className="text-xs leading-relaxed text-emerald-800">
+                        Diprediksi tiba pukul <strong className="font-mono">{resultData.route.eta}</strong>, sebelum target Anda.
+                      </p>
                     )}
                   </div>
                 )}
 
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Titik awal:</span>
-                    <strong className="text-slate-900 text-right">{resultData.entities?.origin || "-"}</strong>
+                <dl className="divide-y divide-slate-100 text-xs">
+                  <div className="flex justify-between py-2">
+                    <dt className="text-slate-500">Titik Awal</dt>
+                    <dd className="font-semibold text-slate-900 text-right">{resultData.entities?.origin || "-"}</dd>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Tujuan:</span>
-                    <strong className="text-slate-900 text-right">{resultData.entities?.destination || "-"}</strong>
+                  <div className="flex justify-between py-2">
+                    <dt className="text-slate-500">Titik Tujuan</dt>
+                    <dd className="font-semibold text-slate-900 text-right">{resultData.entities?.destination || "-"}</dd>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Jarak tempuh:</span>
-                    <strong className="text-sky-600 font-extrabold">{resultData.route.distance_km} km</strong>
+                  <div className="flex justify-between py-2">
+                    <dt className="text-slate-500">Jarak Tempuh</dt>
+                    <dd className="font-mono font-bold text-slate-900">{resultData.route.distance_km} km</dd>
                   </div>
-
-                  {/* Durasi Tempuh Aktual & Keterlambatan Macet */}
-                  <div className="flex justify-between items-center py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Estimasi waktu tempuh:</span>
-                    <div className="text-right flex items-center gap-1.5">
-                      <strong className="text-slate-900 font-extrabold text-sm">
-                        ~{resultData.route.duration_min} menit
+                  <div className="flex justify-between items-center py-2">
+                    <dt className="text-slate-500">Estimasi Durasi</dt>
+                    <dd className="text-right flex items-center gap-1.5">
+                      <strong className="font-mono font-bold text-slate-900">
+                        ~{resultData.route.duration_min} mnt
                       </strong>
                       {typeof resultData.route.traffic_delay_min === "number" && resultData.route.traffic_delay_min > 0 ? (
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
-                          +{resultData.route.traffic_delay_min} mnt macet
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                          +{resultData.route.traffic_delay_min}m padat
                         </span>
                       ) : (
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
                           Lancar
                         </span>
                       )}
-                    </div>
+                    </dd>
                   </div>
-
-                  {/* Jadwal Tempuh & ETA Real-Time */}
                   {resultData.route.departure_time && resultData.route.eta && (
-                    <div className="flex justify-between items-center py-2 px-3 rounded-xl bg-sky-50 border border-sky-100 my-1">
-                      <div className="text-slate-600 text-[11px] font-semibold flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-sky-600" />
-                        <span>Jadwal rute:</span>
-                      </div>
-                      <div className="text-xs">
-                        <span className="text-slate-600">{resultData.route.departure_time}</span>
-                        <span className="mx-1.5 text-slate-400">➔</span>
-                        <strong className="text-sky-700 font-extrabold text-sm">
-                          ETA {resultData.route.eta}
-                        </strong>
-                      </div>
+                    <div className="flex justify-between items-center py-2">
+                      <dt className="text-slate-500">Jadwal Perjalanan</dt>
+                      <dd className="font-mono text-xs text-slate-800">
+                        <span>{resultData.route.departure_time}</span>
+                        <span className="mx-1.5 text-slate-400">→</span>
+                        <strong className="text-sky-700 font-bold">ETA {resultData.route.eta}</strong>
+                      </dd>
                     </div>
                   )}
-
-                  <div className="flex justify-between py-1.5">
-                    <span className="text-slate-500">Kendaraan:</span>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200 capitalize">
+                  <div className="flex justify-between items-center pt-2">
+                    <dt className="text-slate-500">Moda Kendaraan</dt>
+                    <dd className="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 capitalize">
                       {vehicle === "mobil" ? "Mobil Pribadi" : "Sepeda Motor"}
-                    </span>
+                    </dd>
                   </div>
-                </div>
-              </div>
+                </dl>
+              </section>
             )}
-
           </div>
 
           {/* ========================================================
-               KOLOM KANAN: SAMPLING CUACA 3 TITIK (FR-04) & MAP CANVAS (FR-02)
+               KOLOM KANAN: TELEMETRI CUACA 3 TITIK & PETA NAVIGASI
                ======================================================== */}
           <div className="lg:col-span-7 flex flex-col gap-4">
-
-            {/* FR-04: Informasi Cuaca 3 Titik Spesifik dengan WAKTU ACUAN & LINTASAN DINAMIS */}
-            {resultData && resultData.weather && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-800">Cuaca sepanjang perjalanan</h2>
+            {/* FR-04: Informasi Cuaca 3 Titik Spesifik */}
+            {resultData && resultData.weather ? (
+              <section aria-labelledby="weather-telemetry-heading" className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 id="weather-telemetry-heading" className="text-sm font-bold text-slate-900">
+                    Telemetri Cuaca 3-Titik Koridor
+                  </h2>
                   {resultData.route?.departure_time && (
-                    <span className="text-[11px] font-medium text-slate-500">
-                      Acuan: {resultData.route.departure_time}
+                    <span className="text-xs font-mono text-slate-500">
+                      Berangkat: {resultData.route.departure_time}
                     </span>
                   )}
                 </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 animate-fadeIn">
-                {/* Titik Awal */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm border-l-4 border-l-emerald-500">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[10px] font-extrabold text-emerald-600 uppercase tracking-wider">
-                      Titik Awal
-                    </span>
-                    {resultData.weather.origin.reference_time && (
-                      <span className="text-[10px] font-bold text-slate-400">
-                        {resultData.weather.origin.reference_time}
+                  {/* Titik Awal */}
+                  <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-3.5 border-l-4 border-l-emerald-500">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">
+                        1. Titik Awal
                       </span>
-                    )}
+                      {resultData.weather.origin.reference_time && (
+                        <span className="text-[11px] font-mono text-slate-500">
+                          {resultData.weather.origin.reference_time}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-semibold text-slate-900 text-xs truncate">
+                      {resultData.entities?.origin || resultData.weather.origin.name || "Titik Keberangkatan"}
+                    </div>
+                    <div className="flex items-baseline justify-between mt-2.5 pt-2 border-t border-slate-200/80">
+                      <span className="text-xs text-slate-600 capitalize">
+                        {resultData.weather.origin.description || "Cerah"}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 text-base">
+                        {resultData.weather.origin.temp_c ?? resultData.weather.origin.temp ?? 29}°C
+                      </span>
+                    </div>
                   </div>
-                  <div className="font-bold text-slate-900 text-xs truncate">
-                    {resultData.entities?.origin || resultData.weather.origin.name || "Titik Keberangkatan"}
-                  </div>
-                  <div className="flex items-baseline justify-between mt-2 pt-1 border-t border-slate-100">
-                    <span className="text-xs text-slate-500 capitalize">
-                      {resultData.weather.origin.description || "Cerah"}
-                    </span>
-                    <span className="font-black text-slate-900 text-base">
-                      {resultData.weather.origin.temp_c ?? resultData.weather.origin.temp ?? 29}°C
-                    </span>
-                  </div>
-                </div>
 
-                {/* Titik Tengah */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm border-l-4 border-l-amber-500">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[10px] font-extrabold text-amber-600 uppercase tracking-wider">
-                      Titik Tengah
-                    </span>
-                    {resultData.weather.midpoint.reference_time && (
-                      <span className="text-[10px] font-bold text-amber-600">
-                        {resultData.weather.midpoint.reference_time}
+                  {/* Titik Tengah */}
+                  <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-3.5 border-l-4 border-l-amber-500">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">
+                        2. Titik Tengah
                       </span>
-                    )}
+                      {resultData.weather.midpoint.reference_time && (
+                        <span className="text-[11px] font-mono text-amber-700">
+                          {resultData.weather.midpoint.reference_time}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-semibold text-slate-900 text-xs truncate">
+                      {resultData.weather.midpoint.name || "Jalur Tengah"}
+                    </div>
+                    <div className="flex items-baseline justify-between mt-2.5 pt-2 border-t border-slate-200/80">
+                      <span className="text-xs text-slate-600 capitalize">
+                        {resultData.weather.midpoint.description || "Berawan"}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 text-base">
+                        {resultData.weather.midpoint.temp_c ?? resultData.weather.midpoint.temp ?? 28}°C
+                      </span>
+                    </div>
                   </div>
-                  <div className="font-bold text-slate-900 text-xs truncate">
-                    {resultData.weather.midpoint.name || "Sampling Jalur Tengah"}
-                  </div>
-                  <div className="flex items-baseline justify-between mt-2 pt-1 border-t border-slate-100">
-                    <span className="text-xs text-slate-500 capitalize">
-                      {resultData.weather.midpoint.description || "Berawan"}
-                    </span>
-                    <span className="font-black text-slate-900 text-base">
-                      {resultData.weather.midpoint.temp_c ?? resultData.weather.midpoint.temp ?? 28}°C
-                    </span>
-                  </div>
-                </div>
 
-                {/* Titik Akhir */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm border-l-4 border-l-rose-500">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[10px] font-extrabold text-rose-600 uppercase tracking-wider">
-                      Titik Akhir
-                    </span>
-                    {resultData.weather.destination.reference_time && (
-                      <span className="text-[10px] font-bold text-rose-600">
-                        {resultData.weather.destination.reference_time}
+                  {/* Titik Akhir */}
+                  <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-3.5 border-l-4 border-l-rose-500">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider">
+                        3. Titik Tujuan
                       </span>
-                    )}
-                  </div>
-                  <div className="font-bold text-slate-900 text-xs truncate">
-                    {resultData.entities?.destination || resultData.weather.destination.name || "Titik Kedatangan"}
-                  </div>
-                  <div className="flex items-baseline justify-between mt-2 pt-1 border-t border-slate-100">
-                    <span className="text-xs text-slate-500 capitalize">
-                      {resultData.weather.destination.description || "Cerah"}
-                    </span>
-                    <span className="font-black text-slate-900 text-base">
-                      {resultData.weather.destination.temp_c ?? resultData.weather.destination.temp ?? 29}°C
-                    </span>
+                      {resultData.weather.destination.reference_time && (
+                        <span className="text-[11px] font-mono text-rose-700">
+                          {resultData.weather.destination.reference_time}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-semibold text-slate-900 text-xs truncate">
+                      {resultData.entities?.destination || resultData.weather.destination.name || "Titik Kedatangan"}
+                    </div>
+                    <div className="flex items-baseline justify-between mt-2.5 pt-2 border-t border-slate-200/80">
+                      <span className="text-xs text-slate-600 capitalize">
+                        {resultData.weather.destination.description || "Cerah"}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 text-base">
+                        {resultData.weather.destination.temp_c ?? resultData.weather.destination.temp ?? 29}°C
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </section>
+            ) : (
+              /* Meaningful Empty State before first route search */
+              <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-sky-600" />
+                  <span>Masukkan rute di panel kiri untuk menampilkan telemetri cuaca 3-titik dan poligon jalur.</span>
+                </div>
+                <span className="font-mono text-[11px] text-slate-400">Siap Menerima Input</span>
               </div>
             )}
 
             {/* FR-02: Map Canvas (Leaflet.js) */}
-            <div className="bg-white border border-slate-200 rounded-3xl p-2.5 shadow-sm overflow-hidden relative">
+            <div className="bg-white border border-slate-200 rounded-xl p-2 shadow-sm overflow-hidden relative">
               <MapComponent
                 routeGeometry={resultData?.route?.coordinates}
                 originCoords={
@@ -1104,22 +1106,37 @@ function HomeContent() {
               />
             </div>
 
-            {/* Info Footer Note */}
-            <div className="flex justify-between items-center text-[11px] text-slate-400 px-2">
-              <span>Peta rute</span>
-              <span>SmartRoute AI</span>
+            {/* Map Legend Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 px-1">
+              <div className="flex items-center gap-4">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  <span>A: Awal</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  <span>M: Tengah</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                  <span>B: Tujuan</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-600" />
+                  <span>Singgah Jas Hujan</span>
+                </span>
+              </div>
+              <span className="font-mono text-[11px] text-slate-400">OpenStreetMap • Leaflet</span>
             </div>
-
           </div>
-
         </div>
       </main>
 
-      {/* Footer with Safe Area Support */}
+      {/* Footer */}
       <footer className="mt-auto bg-white border-t border-slate-200 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-          <span>&copy; 2026 SmartRoute AI — Asisten Navigasi & Telemetri Cuaca Real-Time.</span>
-          <span>Didesain khusus untuk keselamatan pengendara komuter harian.</span>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+          <span>&copy; 2026 SmartRoute AI — Sistem Navigasi Komuter & Telemetri Cuaca Real-Time.</span>
+          <span>Dirancang untuk keselamatan perjalanan harian perkotaan.</span>
         </div>
       </footer>
     </div>
@@ -1128,7 +1145,13 @@ function HomeContent() {
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-slate-500">Memuat SmartRoute AI...</div>}>
+    <Suspense
+      fallback={
+        <div role="status" className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
+          Memuat ruang kerja SmartRoute AI...
+        </div>
+      }
+    >
       <HomeContent />
     </Suspense>
   );

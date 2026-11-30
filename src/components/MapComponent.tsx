@@ -171,36 +171,38 @@ export default function MapComponent({
         .addTo(layerGroup);
     }
 
-    // 5. Tambahkan Pin Khusus: Pitstop Jas Hujan Predictor (Ungu)
+      // 5. Tambahkan Pin Khusus: Pitstop Jas Hujan Predictor (Biru Tua)
     if (pitstop && pitstop.needed && pitstop.coords) {
       L.marker([pitstop.coords.lat, pitstop.coords.lon], {
         icon: L.divIcon({
           className: "custom-div-icon",
           html: `
             <div style="
-              background-color: #8B5CF6;
-              width: 34px;
-              height: 34px;
-              border-radius: 50%;
-              border: 3px solid white;
-              box-shadow: 0 4px 14px rgba(139, 92, 246, 0.6);
+              background-color: #0284C7;
+              width: 32px;
+              height: 32px;
+              border-radius: 8px;
+              border: 2px solid white;
+              box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
               display: flex;
               align-items: center;
               justify-content: center;
-              font-size: 16px;
+              color: white;
+              font-size: 11px;
+              font-weight: 800;
               cursor: pointer;
             ">
-              🧥
+              ☂
             </div>
           `,
-          iconSize: [34, 34],
-          iconAnchor: [17, 17],
+          iconSize: [32, 32],
+          iconAnchor: [16, 16],
         }),
       })
         .bindPopup(`
           <div style="min-width: 180px; font-family: sans-serif;">
-            <span style="background: #F5F3FF; color: #7C3AED; font-size: 10px; font-weight: bold; padding: 2px 6px; border-radius: 4px;">🧥 Rekomendasi Pitstop Jas Hujan</span>
-            <div style="font-weight: bold; margin-top: 5px; font-size: 13px; color: #1E1B4B;">${pitstop.shelter_name}</div>
+            <span style="background: #F0F9FF; color: #0369A1; font-size: 10px; font-weight: bold; padding: 2px 6px; border-radius: 4px;">Titik Singgah Jas Hujan</span>
+            <div style="font-weight: bold; margin-top: 5px; font-size: 13px; color: #0F172A;">${pitstop.shelter_name}</div>
             <div style="font-size: 11px; color: #475569; margin-top: 4px; line-height: 1.4;">${pitstop.advice}</div>
           </div>
         `)
@@ -211,7 +213,8 @@ export default function MapComponent({
   return (
     <div
       ref={mapContainerRef}
-      className="w-full h-full min-h-[300px] sm:min-h-[440px] lg:min-h-[520px] rounded-2xl z-0 touch-pan-x"
+      aria-label="Peta interaktif rute perjalanan dan titik pantau cuaca"
+      className="w-full h-full min-h-[320px] sm:min-h-[460px] lg:min-h-[540px] rounded-xl z-0 touch-pan-x"
     />
   );
 }

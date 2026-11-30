@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { Star, Plus, Trash2, X, MapPin, Pencil, Check } from "lucide-react";
+import { Bookmark, Plus, Trash2, X, MapPin, Pencil, Check } from "lucide-react";
 
 export interface FavoriteLocation {
   id: number;
@@ -64,7 +64,6 @@ export default function FavoriteLocations({ onSelect }: FavoriteLocationsProps) 
 
     try {
       if (editingId) {
-        // PATCH — update
         const res = await fetch(`/api/favorites/${editingId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -76,7 +75,6 @@ export default function FavoriteLocations({ onSelect }: FavoriteLocationsProps) 
           prev.map((f) => (f.id === editingId ? { ...f, label, address, icon } : f))
         );
       } else {
-        // POST — baru
         const res = await fetch("/api/favorites", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -113,61 +111,88 @@ export default function FavoriteLocations({ onSelect }: FavoriteLocationsProps) 
     setError(null);
   };
 
-  if (loading) return null;
+  if (loading) {
+    return (
+      <div
+        className="bg-white border border-slate-200 rounded-xl p-4"
+        role="status"
+        aria-busy="true"
+        aria-label="Memuat lokasi favorit"
+      >
+        <div className="flex items-center justify-between mb-3">
+          <div className="h-4 w-28 bg-slate-100 animate-pulse rounded" />
+          <div className="h-6 w-16 bg-slate-100 animate-pulse rounded-md" />
+        </div>
+        <div className="flex gap-2">
+          <div className="h-7 w-20 bg-slate-100 animate-pulse rounded-lg" />
+          <div className="h-7 w-24 bg-slate-100 animate-pulse rounded-lg" />
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
+    <section aria-labelledby="fav-heading" className="bg-white border border-slate-200 rounded-xl p-4">
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
-        <h5 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-          <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
-          Lokasi Favorit
-        </h5>
+        <h2 id="fav-heading" className="font-semibold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+          <Bookmark className="w-3.5 h-3.5 text-sky-600" />
+          <span>Lokasi Tersimpan</span>
+        </h2>
         {!showForm && (
           <button
+            type="button"
             onClick={() => setShowForm(true)}
-            className="flex items-center gap-1 text-xs font-semibold text-sky-600 hover:text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-xl transition"
+            className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200/80 px-2.5 py-1 rounded-lg transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            Tambah
+            <span>Tambah</span>
           </button>
         )}
       </div>
 
-      {/* Chip list */}
+      {/* Empty state */}
       {favorites.length === 0 && !showForm && (
-        <p className="text-xs text-slate-400 text-center py-3">
-          Belum ada lokasi favorit. Tambahkan rumah, kantor, atau kampus!
+        <p className="text-xs text-slate-500 py-1.5">
+          Simpan alamat rumah, kantor, atau kampus untuk akses sekali klik.
         </p>
       )}
 
+      {/* Chip list */}
       {favorites.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-3">
+        <div className="flex flex-wrap gap-1.5">
           {favorites.map((fav) => (
-            <div key={fav.id} className="group flex items-center gap-1">
+            <div
+              key={fav.id}
+              className="group inline-flex items-center rounded-lg border border-slate-200 bg-slate-50/80 hover:border-slate-300 hover:bg-white transition"
+            >
               <button
-                onClick={() => onSelect(`${fav.address}`)}
-                title={fav.address}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition max-w-[160px]"
+                type="button"
+                onClick={() => onSelect(fav.address)}
+                title={`Gunakan lokasi: ${fav.address}`}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:text-sky-700 max-w-[160px]"
               >
-                <span>{fav.icon}</span>
+                <span aria-hidden="true">{fav.icon}</span>
                 <span className="truncate">{fav.label}</span>
               </button>
-              {/* Edit & Delete actions */}
-              <button
-                onClick={() => handleEdit(fav)}
-                className="opacity-0 group-hover:opacity-100 p-1 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition"
-                title="Edit"
-              >
-                <Pencil className="w-3 h-3" />
-              </button>
-              <button
-                onClick={() => handleDelete(fav.id)}
-                className="opacity-0 group-hover:opacity-100 p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                title="Hapus"
-              >
-                <Trash2 className="w-3 h-3" />
-              </button>
+              <div className="flex items-center pr-1 border-l border-slate-200/80 pl-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleEdit(fav)}
+                  aria-label={`Edit ${fav.label}`}
+                  className="p-1 rounded text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition"
+                >
+                  <Pencil className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(fav.id)}
+                  aria-label={`Hapus ${fav.label}`}
+                  className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -175,28 +200,35 @@ export default function FavoriteLocations({ onSelect }: FavoriteLocationsProps) 
 
       {/* Form tambah/edit */}
       {showForm && (
-        <form onSubmit={handleSave} className="space-y-3 mt-2 animate-fadeIn">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-bold text-slate-700">
-              {editingId ? "Edit lokasi favorit" : "Tambah lokasi favorit"}
+        <form onSubmit={handleSave} className="space-y-3 mt-3 pt-3 border-t border-slate-100 animate-fadeIn">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-800">
+              {editingId ? "Edit Lokasi Tersimpan" : "Tambah Lokasi Baru"}
             </span>
-            <button type="button" onClick={resetForm} className="text-slate-400 hover:text-slate-600">
+            <button
+              type="button"
+              onClick={resetForm}
+              aria-label="Tutup formulir lokasi favorit"
+              className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {/* Pilih ikon */}
           <div>
-            <label className="text-[11px] font-semibold text-slate-600 mb-1 block">Ikon</label>
-            <div className="flex flex-wrap gap-1.5">
+            <span className="text-xs font-medium text-slate-600 mb-1.5 block">Ikon Penanda</span>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Pilih ikon lokasi">
               {ICON_OPTIONS.map((em) => (
                 <button
                   type="button"
                   key={em}
+                  role="radio"
+                  aria-checked={icon === em}
                   onClick={() => setIcon(em)}
-                  className={`w-8 h-8 rounded-xl text-base flex items-center justify-center border transition ${
+                  className={`w-8 h-8 rounded-lg text-sm flex items-center justify-center border transition ${
                     icon === em
-                      ? "border-sky-400 bg-sky-50 shadow-sm"
+                      ? "border-sky-600 bg-sky-50 ring-2 ring-sky-500/20"
                       : "border-slate-200 bg-white hover:bg-slate-50"
                   }`}
                 >
@@ -208,67 +240,66 @@ export default function FavoriteLocations({ onSelect }: FavoriteLocationsProps) 
 
           {/* Label */}
           <div>
-            <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-              Nama / Label <span className="text-rose-500">*</span>
+            <label htmlFor="fav-label-input" className="text-xs font-medium text-slate-700 mb-1 block">
+              Label Lokasi <span className="text-rose-500">*</span>
             </label>
             <input
+              id="fav-label-input"
               type="text"
               required
               maxLength={30}
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="cth: Rumah, Kantor, Kampus"
-              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400/30 focus:border-sky-400"
+              placeholder="Contoh: Rumah, Kantor, Kampus"
+              className="w-full text-sm bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
             />
           </div>
 
           {/* Alamat */}
           <div>
-            <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-              Alamat / Nama Lokasi <span className="text-rose-500">*</span>
+            <label htmlFor="fav-address-input" className="text-xs font-medium text-slate-700 mb-1 block">
+              Alamat / Nama Tempat <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <MapPin className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400" />
               <input
+                id="fav-address-input"
                 type="text"
                 required
                 maxLength={150}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="cth: Margonda Raya, Depok"
-                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400/30 focus:border-sky-400"
+                placeholder="Contoh: Margonda Raya, Depok"
+                className="w-full text-sm bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
               />
             </div>
-            <p className="text-[10px] text-slate-400 mt-1">
-              Nama lokasi ini yang akan digunakan saat mencari rute.
-            </p>
           </div>
 
           {error && (
-            <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
               {error}
             </p>
           )}
 
-          <div className="flex gap-2">
+          <div className="flex gap-2 pt-1">
             <button
               type="submit"
               disabled={saving}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl transition disabled:opacity-60"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs rounded-lg transition disabled:opacity-60"
             >
               <Check className="w-3.5 h-3.5" />
-              {saving ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "Simpan Favorit"}
+              <span>{saving ? "Menyimpan..." : editingId ? "Perbarui" : "Simpan Lokasi"}</span>
             </button>
             <button
               type="button"
               onClick={resetForm}
-              className="py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition"
+              className="py-2 px-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs rounded-lg transition"
             >
               Batal
             </button>
           </div>
         </form>
       )}
-    </div>
+    </section>
   );
 }

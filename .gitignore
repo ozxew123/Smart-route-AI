@@ -32,7 +32,13 @@ yarn-error.log*
 
 # Agent Skills & Configs
 .agents/
+agent-skills/
+agents-skill/
+skills/
+data/skills/
 skills-lock.json
+skill-lock.json
+package-lock.local-backup.json
 
 
 # vercel
