@@ -62,6 +62,7 @@ function HomeContent() {
   const [isLocating, setIsLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [hasDetectedLocation, setHasDetectedLocation] = useState(false);
+  const [detectedLocationName, setDetectedLocationName] = useState<string | null>(null);
 
   const handleDetectLocation = () => {
     if (hasDetectedLocation || isLocating) return;
@@ -88,24 +89,27 @@ function HomeContent() {
             throw new Error(data.error || "Gagal mendeteksi nama lokasi.");
           }
 
+          const locName = data.locationName;
+          setDetectedLocationName(locName);
+
           setQuery((prev: string) => {
             const trimmed = prev.trim();
             if (!trimmed) {
-              return `Dari ${data.locationName} ke `;
+              return `Dari ${locName} ke `;
             }
 
             const keMatch = trimmed.match(/(?:ke\s+)(.+)$/i);
             if (keMatch && keMatch[1]) {
               const dest = keMatch[1].trim();
-              return `Dari ${data.locationName} ke ${dest}`;
+              return `Dari ${locName} ke ${dest}`;
             }
 
             const cleanOrigin = trimmed.replace(/^dari\s+/i, "").trim();
             if (cleanOrigin) {
-              return `Dari ${data.locationName} ke ${cleanOrigin}`;
+              return `Dari ${locName} ke ${cleanOrigin}`;
             }
 
-            return `Dari ${data.locationName} ke `;
+            return `Dari ${locName} ke `;
           });
 
           setHasDetectedLocation(true);
@@ -295,9 +299,54 @@ function HomeContent() {
 
       recognition.onstart = () => setIsRecording(true);
       recognition.onresult = (event: SpeechRecognitionResultEvent) => {
-        const transcript = event.results[0][0].transcript;
-        setQuery(transcript);
+        const transcript = event.results[0][0].transcript.trim();
         setIsRecording(false);
+
+        // Jika suara pengguna menyebut rute utuh "Dari [X] ke [Y]"
+        const fullRouteMatch = transcript.match(/^dari\s+(.+?)\s+ke\s+(.+)$/i);
+        if (fullRouteMatch) {
+          setHasDetectedLocation(false);
+          setDetectedLocationName(null);
+          setQuery(transcript);
+          return;
+        }
+
+        // Jika lokasi GPS sudah terpasang, pertahankan titik asal GPS dan cukup pasang tujuannya
+        if (hasDetectedLocation && detectedLocationName) {
+          const keMatch = transcript.match(/(?:ke\s+)(.+)$/i);
+          let destination = "";
+          if (keMatch && keMatch[1]) {
+            destination = keMatch[1].trim();
+          } else {
+            destination = transcript
+              .replace(/^(?:gua|gw|saya|aku)?\s*(?:mau|ingin|otw|pergi|menuju)?\s*(?:ke)?\s*/i, "")
+              .trim();
+          }
+
+          if (destination) {
+            setQuery(`Dari ${detectedLocationName} ke ${destination}`);
+            return;
+          }
+        }
+
+        // Fallback jika query sebelumnya sudah memiliki titik awal "Dari [X] ke "
+        setQuery((prevQuery) => {
+          const trimmedPrev = prevQuery.trim();
+          const fromMatch = trimmedPrev.match(/^Dari\s+(.+?)\s+ke\s*(.*)$/i);
+          if (fromMatch && fromMatch[1]) {
+            const currentOrigin = fromMatch[1].trim();
+            const keMatch = transcript.match(/(?:ke\s+)(.+)$/i);
+            const destination = keMatch && keMatch[1]
+              ? keMatch[1].trim()
+              : transcript.replace(/^(?:gua|gw|saya|aku)?\s*(?:mau|ingin|otw|pergi|menuju)?\s*(?:ke)?\s*/i, "").trim();
+
+            if (destination) {
+              return `Dari ${currentOrigin} ke ${destination}`;
+            }
+          }
+
+          return transcript;
+        });
       };
       recognition.onerror = () => setIsRecording(false);
       recognition.onend = () => setIsRecording(false);
@@ -452,40 +501,9 @@ function HomeContent() {
 
               <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label htmlFor="route-query" className="text-xs font-semibold text-slate-700">
-                      Instruksi Perjalanan
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleDetectLocation}
-                      disabled={isLocating || hasDetectedLocation}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md border transition ${
-                        hasDetectedLocation
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default"
-                          : isLocating
-                          ? "bg-slate-100 text-slate-500 border-slate-200 cursor-wait"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {isLocating ? (
-                        <>
-                          <RotateCw className="w-3 h-3 animate-spin text-sky-600" />
-                          <span>Mendeteksi GPS...</span>
-                        </>
-                      ) : hasDetectedLocation ? (
-                        <>
-                          <CheckCircle className="w-3 h-3 text-emerald-600" />
-                          <span>GPS Terpasang</span>
-                        </>
-                      ) : (
-                        <>
-                          <MapPin className="w-3 h-3 text-sky-600" />
-                          <span>Gunakan Lokasi Saya</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+                  <label htmlFor="route-query" className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    Instruksi Perjalanan
+                  </label>
 
                   <div className="relative">
                     <textarea
@@ -496,6 +514,7 @@ function HomeContent() {
                         setQuery(e.target.value);
                         if (!e.target.value.trim()) {
                           setHasDetectedLocation(false);
+                          setDetectedLocationName(null);
                         }
                       }}
                       placeholder="Contoh: Dari Margonda Depok ke Kampus F4 sampai jam 08:00"
@@ -515,6 +534,39 @@ function HomeContent() {
                       }`}
                     >
                       <Mic className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Tombol Lokasi Saya di bawah textarea */}
+                  <div className="mt-2.5">
+                    <button
+                      type="button"
+                      onClick={handleDetectLocation}
+                      disabled={isLocating || hasDetectedLocation}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${
+                        hasDetectedLocation
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-300 cursor-not-allowed opacity-90 shadow-none"
+                          : isLocating
+                          ? "bg-slate-100 text-slate-500 border-slate-200 cursor-wait"
+                          : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100 active:scale-95 shadow-xs"
+                      }`}
+                    >
+                      {isLocating ? (
+                        <>
+                          <RotateCw className="w-3.5 h-3.5 animate-spin text-sky-600" />
+                          <span>Mendeteksi GPS...</span>
+                        </>
+                      ) : hasDetectedLocation ? (
+                        <>
+                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>✓ Lokasi Terpasang</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>📍</span>
+                          <span>Lokasi Saya</span>
+                        </>
+                      )}
                     </button>
                   </div>
 
